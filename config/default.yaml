@@ -1,0 +1,89 @@
+# Default runtime configuration for the WP Plugin Security Analysis Agent.
+# All paths are resolved relative to the repository root unless absolute.
+
+workspace:
+  # Root directory where each scan's isolated workspace is created.
+  root: ".wp-sec-workspaces"
+  # Keep extracted source after the scan finishes (useful for debugging).
+  keep_workspace: true
+
+ingestion:
+  # Directories that are never analyzed (dependencies / build artifacts / VCS).
+  ignore_dirs:
+    - ".git"
+    - ".svn"
+    - "node_modules"
+    - "vendor"
+    - "dist"
+    - "build"
+    - ".idea"
+    - ".vscode"
+  # Files whose contents must never be sent to an LLM (secrets / config).
+  secret_files:
+    - "wp-config.php"
+    - ".env"
+    - ".env.local"
+    - "*.pem"
+    - "*.key"
+
+analysis:
+  phpcs:
+    # WordPress Coding Standards security sniffs (phpcs). Skipped gracefully if
+    # phpcs / WPCS are not installed.
+    enabled: true
+    standard: "WordPress"
+    # "corroborate" (default): keep only phpcs findings that agree with a finding
+    # from our precise engines (boosts confidence, avoids phpcs's lint noise).
+    # "independent": keep all phpcs findings (high volume — use with LLM review).
+    mode: "corroborate"
+    timeout_seconds: 300
+  semgrep:
+    enabled: true
+    # Extra semgrep registry configs to run alongside the custom WP rules.
+    # e.g. "p/php" pulls community PHP security rules (traversal, eval, etc.).
+    extra_configs:
+      - "p/php"
+    # Community rules that our own taint rules now supersede — excluded to avoid
+    # duplicate XSS findings (our wp-xss-taint is a superset and more precise).
+    exclude_rules:
+      - "php.lang.security.injection.echoed-request.echoed-request"
+      - "php.lang.security.injection.printed-request.printed-request"
+    timeout_seconds: 300
+
+report:
+  output_dir: "reports"
+  format: "markdown"
+
+storage:
+  # Persist scans + findings to SQLite for history and version diffing.
+  # Saving happens when --save is passed (or storage.enabled: true).
+  enabled: false
+  db_path: ".wp-sec-findings.sqlite"
+
+llm:
+  # LLM review is opt-in (needs an API key / provider). Enable via --llm.
+  enabled: false
+  # "anthropic", "openai", or "mock" (deterministic, offline — for tests/dev).
+  provider: "anthropic"
+  # Anthropic model (used when provider = anthropic). For high-volume triage you
+  # may prefer claude-sonnet-5 or claude-haiku-4-5.
+  model: "claude-opus-4-8"
+  effort: "medium"          # low | medium | high | xhigh | max (anthropic only)
+  # OpenAI model (used when provider = openai). Set to whatever you have access
+  # to (e.g. gpt-4o, gpt-4.1). Requires OPENAI_API_KEY.
+  openai_model: "gpt-4o"
+  max_tokens: 8000
+  # Only review findings at or above this severity, and cap how many are sent
+  # to the LLM per scan to bound cost/latency.
+  min_severity: "medium"
+  max_findings: 25
+  # Lines of surrounding code sent as the finding's evidence slice.
+  code_slice_context: 8
+
+rag:
+  # Retrieve trusted WordPress security knowledge into the LLM review prompt.
+  enabled: false
+  # "hash" (offline, zero-dependency) or "openai" (real embeddings; needs key).
+  embeddings: "hash"
+  openai_embed_model: "text-embedding-3-small"
+  top_k: 3

@@ -1,0 +1,70 @@
+# Arbitrary Option / user-meta update detection, using Semgrep TAINT MODE.
+#
+# Why taint mode instead of pattern matching:
+#   The old direct-pattern rule only caught update_option($_POST[...], ...) — a
+#   literal superglobal in the call. Real CVEs are variable-flow:
+#       $name = sanitize_key($_POST['name']); update_option($name, $rules);   // wpc CVE-2025-30772
+#       $option = esc_html($data['option']); update_option($option, $value);  // wp-gdpr CVE-2018-19207
+#   Both were MISSED (PROJECT_STATUS §6.1). Taint mode tracks the request value
+#   through the intermediate variable to the sink.
+#
+# What is the sink argument:
+#   The dangerous signal for *arbitrary* option update is a request-controlled
+#   OPTION NAME (attacker chooses WHICH option — e.g. default_role, users_can_
+#   register). We `focus-metavariable` on the name so we do NOT flag the extremely
+#   common, mostly-benign case of a request value saved into a FIXED option name.
+#   For user-meta, the equivalent is a request-controlled META KEY (e.g.
+#   wp_capabilities → privilege escalation).
+#
+# Sanitizers: intentionally EMPTY. This is an INTEGRITY bug, not injection —
+#   sanitize_key()/esc_html() do NOT neutralize it (`default_role` survives
+#   sanitize_key). So request data reaching the option-name position is flagged
+#   even when "sanitized" for output.
+rules:
+  - id: wp-options-taint
+    mode: taint
+    languages: [php]
+    severity: WARNING
+    message: >
+      A request-controlled OPTION NAME (or user-meta key) reaches
+      update_option()/update_user_meta(). An attacker who controls which option is
+      written can target security-sensitive options (e.g. default_role,
+      users_can_register) — arbitrary option update / privilege escalation. Fix the
+      option name to a constant and enforce current_user_can() + nonce checks.
+    metadata:
+      title: "Arbitrary option/meta update from user input"
+      category: "Arbitrary Option Update"
+      cwe: "CWE-862"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: medium
+      confidence: medium
+      references:
+        - https://developer.wordpress.org/apis/security/
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      # REST request params (WP_REST_Request). See PROJECT_STATUS §8.
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sinks:
+      # Tainted OPTION NAME (first arg) — attacker picks which option to write.
+      - patterns:
+          - pattern-either:
+              - pattern: update_option($NAME, ...)
+              - pattern: update_option($NAME)
+              - pattern: update_site_option($NAME, ...)
+              - pattern: add_option($NAME, ...)
+          - focus-metavariable: $NAME
+      # Tainted user-meta KEY (second arg) — e.g. wp_capabilities → priv-esc.
+      - patterns:
+          - pattern-either:
+              - pattern: update_user_meta($UID, $KEY, ...)
+              - pattern: update_user_meta($UID, $KEY)
+          - focus-metavariable: $KEY

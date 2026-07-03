@@ -1,0 +1,50 @@
+# PHP code injection detection, using Semgrep TAINT MODE.
+#
+# Request-controlled data reaching eval()/assert()/create_function() is arbitrary
+# PHP execution (RCE) — distinct from OS command injection (see
+# wordpress-command-injection.yml). These sinks essentially never legitimately take
+# request input, so precision is high. Intra-file taint (Semgrep OSS): flows through
+# object properties across methods remain out of scope (documented boundary).
+rules:
+  - id: wp-code-injection-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled data reaches a PHP code-execution sink
+      (eval/assert/create_function). This is code injection (RCE). Never execute
+      request input as code; redesign to a fixed allowlist of operations.
+    metadata:
+      title: "PHP code injection from user input"
+      category: "Code Injection"
+      cwe: "CWE-94"
+      owasp: "A03:2021 - Injection"
+      severity: critical
+      confidence: high
+      references:
+        - https://owasp.org/www-community/attacks/Code_Injection
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_SERVER
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sinks:
+      - pattern: eval($CODE)
+      - patterns:
+          - pattern-either:
+              - pattern: assert($CODE)
+              - pattern: create_function($ARGS, $CODE)
+          - focus-metavariable: $CODE
+      # NOTE: call_user_func[_array]($cb) was assessed and REVERTED (2026-07-03).
+      # It is too FP-prone: plugins commonly dispatch on `$config[$_GET['tab']]`, and
+      # Semgrep propagates taint through the array KEY into the trusted config value,
+      # flagging an internal, is_callable()-guarded callback as RCE (2 FPs on wpforo
+      # settings.php). The direct `call_user_func($_POST['fn'])` case is rare in real
+      # plugins and the p/php "tainted-callable" rule still flags dynamic `$fn()`.

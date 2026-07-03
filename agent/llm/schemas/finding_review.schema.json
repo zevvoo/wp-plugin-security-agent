@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "is_valid_finding": {
+      "type": "boolean",
+      "description": "True if the static-analysis finding is a real, exploitable vulnerability based strictly on the provided code and evidence."
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["high", "medium", "low"],
+      "description": "Confidence in the validity assessment."
+    },
+    "vulnerability_type": {
+      "type": "string",
+      "description": "Concise vulnerability class, e.g. 'Missing Authorization', 'SQL Injection'."
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["critical", "high", "medium", "low", "info"],
+      "description": "Adjusted severity given the actual code context."
+    },
+    "cwe": {
+      "type": "string",
+      "description": "Most relevant CWE identifier, e.g. 'CWE-89'. Empty string if unknown."
+    },
+    "reason": {
+      "type": "string",
+      "description": "The exact reason the finding is valid or a false positive, citing missing/present guards, sanitizers, or escapers."
+    },
+    "evidence": {
+      "type": "string",
+      "description": "The specific code element(s) that make this a vulnerability (source, sink, missing guard)."
+    },
+    "impact": {
+      "type": "string",
+      "description": "What an attacker could achieve. One or two sentences."
+    },
+    "exploitability": {
+      "type": "string",
+      "description": "Required privileges and conditions (authenticated/unauthenticated, admin-only, etc.). No weaponized exploit steps."
+    },
+    "recommendation": {
+      "type": "string",
+      "description": "How to fix the issue in WordPress terms."
+    },
+    "patch_summary": {
+      "type": "string",
+      "description": "A short, safe patch example or the exact functions to add (e.g. check_ajax_referer + current_user_can)."
+    }
+  },
+  "required": [
+    "is_valid_finding",
+    "confidence",
+    "vulnerability_type",
+    "severity",
+    "cwe",
+    "reason",
+    "evidence",
+    "impact",
+    "exploitability",
+    "recommendation",
+    "patch_summary"
+  ]
+}

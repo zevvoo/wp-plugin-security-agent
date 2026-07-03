@@ -1,0 +1,46 @@
+rules:
+  - id: wp-rest-permission-callback-return-true
+    languages: [php]
+    severity: ERROR
+    message: >
+      A REST route is registered with a permission_callback of __return_true,
+      making it accessible to unauthenticated users. If the route performs
+      privileged actions or exposes sensitive data, enforce a real capability
+      check in permission_callback.
+    metadata:
+      title: "Insecure REST permission_callback (__return_true)"
+      category: "Missing Authorization"
+      cwe: "CWE-862"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: high
+      confidence: medium
+      references:
+        - https://developer.wordpress.org/rest-api/extending-the-rest-api/adding-custom-endpoints/#permissions-callback
+    patterns:
+      - pattern-either:
+          - pattern: |
+              register_rest_route(..., ..., array(..., "permission_callback" => "__return_true", ...));
+          - pattern: |
+              register_rest_route(..., ..., array(..., 'permission_callback' => '__return_true', ...));
+          - pattern: |
+              register_rest_route(..., ..., [..., "permission_callback" => "__return_true", ...]);
+          - pattern: |
+              register_rest_route(..., ..., [..., 'permission_callback' => '__return_true', ...]);
+
+  - id: wp-rest-missing-permission-callback
+    languages: [php]
+    severity: WARNING
+    message: >
+      A REST route is registered without a permission_callback. Older WordPress
+      versions default to open access. Always set an explicit permission_callback.
+    metadata:
+      title: "REST route missing permission_callback"
+      category: "Missing Authorization"
+      cwe: "CWE-862"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: medium
+      confidence: low
+    patterns:
+      - pattern: register_rest_route($NS, $ROUTE, $ARGS);
+      - pattern-not: register_rest_route(..., ..., <... "permission_callback" ...>);
+      - pattern-not: register_rest_route(..., ..., <... 'permission_callback' ...>);

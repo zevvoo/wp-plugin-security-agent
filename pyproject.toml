@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wp-plugin-security-agent"
+version = "0.1.0"
+description = "LLM-assisted WordPress plugin source code security analysis agent"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "WP Security Analysis Agent" }]
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# Static analysis (semgrep is a CLI but pip-installable)
+sast = [
+    "semgrep>=1.60",
+]
+# LLM review layer (Phase 4) — install one or both providers
+llm = [
+    "anthropic>=0.34",
+]
+llm-openai = [
+    "openai>=1.30",
+]
+llm-anthropic = [
+    "anthropic>=0.34",
+]
+# RAG knowledge base (Phase 5) works out of the box with the built-in
+# dependency-free vector store + offline hash embeddings. OpenAI embeddings need
+# only the openai SDK (see llm-openai). These are OPTIONAL future backends.
+rag-vector = [
+    "chromadb>=0.5",
+    "sentence-transformers>=3.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+wp-sec-agent = "agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

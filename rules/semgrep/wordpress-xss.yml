@@ -1,0 +1,68 @@
+# Reflected/echoed XSS detection using Semgrep TAINT MODE.
+#
+# Why taint mode instead of pattern matching:
+#   The old pattern rules only caught direct `echo $_GET[...]` and missed flows
+#   through intermediate variables (`$x = $_POST[...]; ... echo $x;`). Taint mode
+#   tracks the flow and, crucially, treats WordPress escapers/sanitizers as
+#   sanitizers — so `echo esc_html($x)` is NOT flagged. Custom escaper wrappers
+#   (e.g. a plugin's own htmlentities() wrapper) are unknown to Semgrep and will
+#   still be flagged here; the LLM review (with helper-function context) is the
+#   layer that clears those.
+rules:
+  - id: wp-xss-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled data is echoed without context-appropriate escaping.
+      Escape output with esc_html()/esc_attr()/esc_url()/wp_kses_post() for its
+      context. This is reflected/stored XSS.
+    metadata:
+      title: "Untrusted input reaches output without escaping (XSS)"
+      category: "Reflected XSS"
+      cwe: "CWE-79"
+      owasp: "A03:2021 - Injection"
+      severity: high
+      confidence: medium
+      references:
+        - https://developer.wordpress.org/apis/security/escaping/
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_SERVER
+      # REST request params (WP_REST_Request). $REQ is conventionally $request/$req;
+      # method names are WP-specific so cross-object FP risk is low. See PROJECT_STATUS §8.
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      - pattern: esc_html(...)
+      - pattern: esc_attr(...)
+      - pattern: esc_url(...)
+      - pattern: esc_js(...)
+      - pattern: esc_textarea(...)
+      - pattern: esc_html__(...)
+      - pattern: esc_attr__(...)
+      - pattern: esc_html_e(...)
+      - pattern: esc_attr_e(...)
+      - pattern: wp_kses(...)
+      - pattern: wp_kses_post(...)
+      - pattern: sanitize_text_field(...)
+      - pattern: sanitize_textarea_field(...)
+      - pattern: absint(...)
+      - pattern: intval(...)
+      - pattern: floatval(...)
+      - pattern: (int) $X
+      - pattern: (float) $X
+    pattern-sinks:
+      - pattern: echo $SINK;
+      - pattern: print $SINK;
+      - pattern: printf(...)
+      - pattern: vprintf(...)
+      - pattern: print_r(...)

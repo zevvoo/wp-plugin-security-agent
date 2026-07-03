@@ -1,0 +1,62 @@
+# OS command injection detection, using Semgrep TAINT MODE.
+#
+# Motivation (PROJECT_STATUS §6.6): the agent had ZERO command-injection coverage —
+# exec()/system()/etc. were only reachable through the unauth-entrypoint path, never
+# as a request→command dataflow. Real CVEs (e.g. wp-db-backup `exec("gzip $file")`)
+# exposed the gap. This rule tracks request-controlled input reaching a shell/exec
+# sink. NOTE: it is intra-file taint (Semgrep OSS), so command injection that flows
+# through an object property across methods (as wp-db-backup does via
+# `$this->backup_file`) is still out of scope — a known interprocedural boundary.
+rules:
+  - id: wp-command-injection-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled data reaches an OS command execution sink
+      (exec/system/shell_exec/passthru/popen/proc_open). This is OS command
+      injection (potential RCE). Never pass request input to a shell; if a command
+      argument is unavoidable, wrap each argument in escapeshellarg() (note:
+      escapeshellcmd() is NOT sufficient) and validate against an allowlist.
+    metadata:
+      title: "OS command injection from user input"
+      category: "Command Injection"
+      cwe: "CWE-78"
+      owasp: "A03:2021 - Injection"
+      severity: critical
+      confidence: high
+      references:
+        - https://owasp.org/www-community/attacks/Command_Injection
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_SERVER
+      # REST request params (WP_REST_Request). See PROJECT_STATUS §8.
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      # escapeshellarg neutralizes a single argument. escapeshellcmd is deliberately
+      # NOT listed — it does not prevent argument injection.
+      - pattern: escapeshellarg(...)
+      - pattern: absint(...)
+      - pattern: intval(...)
+      - pattern: (int) $X
+    pattern-sinks:
+      # The command string is the first argument of each of these functions.
+      - patterns:
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: system($CMD, ...)
+              - pattern: shell_exec($CMD)
+              - pattern: passthru($CMD, ...)
+              - pattern: popen($CMD, ...)
+              - pattern: proc_open($CMD, ...)
+              - pattern: pcntl_exec($CMD, ...)
+          - focus-metavariable: $CMD

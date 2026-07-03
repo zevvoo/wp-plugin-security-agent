@@ -1,0 +1,19 @@
+# External tool binary locations and invocation settings.
+# The agent probes for these at runtime and degrades gracefully if missing.
+
+semgrep:
+  bin: "semgrep"
+  # Custom WordPress rule pack shipped with this repo.
+  custom_rules_dir: "rules/semgrep"
+
+phpcs:
+  bin: "phpcs"
+  # Installed WordPress / security standards (configured via phpcs --config-set).
+  standards:
+    - "WordPress"
+    - "Security"
+
+plugin_check:
+  # WordPress Plugin Check runs through wp-cli.
+  bin: "wp"
+  subcommand: ["plugin", "check"]

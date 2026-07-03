@@ -1,0 +1,33 @@
+# PHP variable overwrite via extract()/parse_str() on request data.
+#
+# extract($_POST) imports attacker-named variables into the current scope, and
+# parse_str($str) with NO result array does the same — both let an attacker set or
+# clobber local variables (auth flags, config, include paths), CWE-621/473. Direct
+# pattern is sufficient: the dangerous form is the superglobal used straight in the
+# call. parse_str WITH a result array (2nd arg) is safe and is not matched.
+rules:
+  - id: wp-variable-overwrite-request
+    languages: [php]
+    severity: WARNING
+    message: >
+      extract()/parse_str() imports request-controlled data as local variables.
+      An attacker can overwrite arbitrary variables (auth flags, paths, config).
+      Never extract a superglobal; always pass a result array to parse_str().
+    metadata:
+      title: "PHP variable overwrite from request (extract/parse_str)"
+      category: "PHP Variable Overwrite"
+      cwe: "CWE-621"
+      owasp: "A03:2021 - Injection"
+      severity: high
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern: extract($_GET, ...)
+          - pattern: extract($_POST, ...)
+          - pattern: extract($_REQUEST, ...)
+          - pattern: extract($_COOKIE, ...)
+          - pattern: parse_str($_GET[...])
+          - pattern: parse_str($_POST[...])
+          - pattern: parse_str($_REQUEST[...])
+          - pattern: mb_parse_str($_GET[...])
+          - pattern: mb_parse_str($_POST[...])

@@ -1,0 +1,127 @@
+rules:
+  - id: wp-unsafe-unserialize-user-input
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      unserialize() is called on user-controlled input. PHP object injection can
+      lead to RCE via magic methods. Use JSON (wp_json_encode/json_decode) or, if
+      unavoidable, pass ['allowed_classes' => false].
+    metadata:
+      title: "Unsafe unserialize() of user input"
+      category: "Unsafe Deserialization"
+      cwe: "CWE-502"
+      owasp: "A08:2021 - Software and Data Integrity Failures"
+      severity: high
+      confidence: medium
+    # Taint mode (was direct-pattern) so variable-flow object injection is caught,
+    # e.g. `$b = $_POST['state']; unserialize($b);` (PROJECT_STATUS §6.7). Sources are
+    # only request superglobals/REST, so DB/stored-sourced unserialize (the wpforo
+    # boundary) stays out of scope by design.
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      # A value read back from the DB / options is stored data, not the request —
+      # so `unserialize($wpdb->get_var("... WHERE id=".intval($_GET['id'])))` is a
+      # DB-sourced deserialization (out of scope), NOT request→unserialize. Treating
+      # DB-read helpers as sanitizers stops the query argument from tainting the
+      # result (fixes a wpforo FP at Forums.php:1069).
+      - pattern: $DB->get_var(...)
+      - pattern: $DB->get_row(...)
+      - pattern: $DB->get_col(...)
+      - pattern: $DB->get_results(...)
+      - pattern: get_option(...)
+      - pattern: get_post_meta(...)
+      - pattern: get_user_meta(...)
+      - pattern: get_term_meta(...)
+      - pattern: intval(...)
+      - pattern: absint(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: unserialize($DATA, ...)
+              - pattern: maybe_unserialize($DATA)
+          # allowed_classes=>false makes unserialize safe — don't flag that form.
+          - pattern-not: unserialize($DATA, array('allowed_classes' => false))
+          - pattern-not: unserialize($DATA, ['allowed_classes' => false])
+          - focus-metavariable: $DATA
+
+  - id: wp-file-inclusion-user-input
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      A file is included/required using user-controlled input. This enables
+      Local File Inclusion / Path Traversal. Validate against an allowlist of
+      known files; never build include paths from request data.
+    metadata:
+      title: "File inclusion from user input (LFI / path traversal)"
+      category: "Local File Inclusion"
+      cwe: "CWE-98"
+      owasp: "A03:2021 - Injection"
+      severity: high
+      confidence: medium
+    # Taint mode (was direct-pattern) so variable-flow and concatenated includes are
+    # caught, e.g. `include $_GET['tpl'] . '.php';` (PROJECT_STATUS §6.7).
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      # sanitize_key restricts to [a-z0-9_-] (no "/" or "."), so path traversal is
+      # impossible after it — fixes a wpforo FP where the include is additionally
+      # allowlisted via in_array(). absint/intval and DB reads are likewise safe.
+      - pattern: sanitize_key(...)
+      - pattern: absint(...)
+      - pattern: intval(...)
+      - pattern: $DB->get_var(...)
+      - pattern: $DB->get_row(...)
+      - pattern: $DB->get_col(...)
+      - pattern: $DB->get_results(...)
+      - pattern: get_option(...)
+    pattern-sinks:
+      - pattern: include ...
+      - pattern: include_once ...
+      - pattern: require ...
+      - pattern: require_once ...
+
+  - id: wp-file-operation-user-path
+    languages: [php]
+    severity: WARNING
+    message: >
+      A filesystem operation uses a user-controlled path. This can allow path
+      traversal or arbitrary file read/write/delete. Sanitize with
+      sanitize_file_name() and constrain to an intended directory.
+    metadata:
+      title: "File operation with user-controlled path"
+      category: "Path Traversal"
+      cwe: "CWE-22"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: medium
+      confidence: low
+    patterns:
+      - pattern-either:
+          - pattern: file_get_contents($_GET[...])
+          - pattern: file_get_contents($_POST[...])
+          - pattern: file_get_contents($_REQUEST[...])
+          - pattern: fopen($_GET[...], ...)
+          - pattern: fopen($_REQUEST[...], ...)
+          - pattern: unlink($_GET[...])
+          - pattern: unlink($_POST[...])
+          - pattern: unlink($_REQUEST[...])

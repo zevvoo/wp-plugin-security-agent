@@ -1,0 +1,45 @@
+# XML External Entity (XXE) detection, using Semgrep TAINT MODE.
+#
+# Precision note: modern PHP/libxml disables external-entity loading by default, so
+# request XML reaching a parser is only dangerous when entity expansion is explicitly
+# enabled with LIBXML_NOENT (or a legacy libxml_disable_entity_loader(false)). We
+# therefore require LIBXML_NOENT in the sink call — this keeps the common, safe
+# `loadXML($body)` out of the results and flags only the genuinely risky config.
+rules:
+  - id: wp-xxe-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled XML is parsed. If external-entity expansion is enabled
+      (LIBXML_NOENT, or a legacy libxml_disable_entity_loader(false)) this is XXE —
+      an attacker can read local files or trigger SSRF. Confirm entities are NOT
+      expanded; on modern PHP the default is safe. Prefer JSON for untrusted input.
+    metadata:
+      title: "Untrusted XML parsed (XXE if entity expansion enabled)"
+      category: "XML External Entity (XXE)"
+      cwe: "CWE-611"
+      owasp: "A05:2021 - Security Misconfiguration"
+      severity: medium
+      confidence: medium
+      references:
+        - https://owasp.org/www-community/vulnerabilities/XML_External_Entity_(XXE)_Processing
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: simplexml_load_string($XML, ...)
+              - pattern: $DOC->loadXML($XML, ...)
+              - pattern: $DOC->load($XML, ...)
+              - pattern: xml_parse($PARSER, $XML, ...)
+          - focus-metavariable: $XML

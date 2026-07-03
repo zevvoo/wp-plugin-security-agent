@@ -1,0 +1,31 @@
+rules:
+  - id: wp-ajax-nopriv-registered
+    languages: [php]
+    severity: WARNING
+    message: >
+      An AJAX action is registered with wp_ajax_nopriv_*, exposing the handler
+      to unauthenticated users. Confirm the handler performs input validation
+      and does not require an authenticated/privileged context.
+    metadata:
+      title: "Unauthenticated AJAX action (wp_ajax_nopriv)"
+      category: "Missing Authorization"
+      cwe: "CWE-862"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: medium
+      confidence: high
+      note: >
+        This flags the attack surface. The LLM review + capability/nonce rules
+        determine whether the handler is actually unguarded.
+    patterns:
+      - pattern: add_action($HOOK, ...);
+      - metavariable-regex:
+          metavariable: $HOOK
+          regex: '^["'']wp_ajax_nopriv_'
+
+# NOTE: "AJAX handler missing nonce verification" is intentionally NOT a Semgrep
+# rule. Proving the *absence* of a nonce check via a Semgrep `pattern-not` is
+# unreliable and produced false positives on properly guarded real-world
+# handlers (e.g. handlers calling wp_verify_nonce that the pattern-not missed).
+# That determination is made reliably by the WordPress context layer instead —
+# see agent/wordpress/entrypoint_findings.py, which uses brace-accurate
+# whole-function guard analysis.

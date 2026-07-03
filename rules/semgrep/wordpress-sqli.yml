@@ -1,0 +1,58 @@
+# SQL injection detection for $wpdb, using Semgrep TAINT MODE.
+#
+# Why taint mode instead of pattern matching:
+#   Plugins constantly build queries like
+#       $wpdb->query("... " . $wpdb->prefix . "table ...")
+#   where the only dynamic part is the (safe) table prefix. Pattern/regex rules
+#   flag these as false positives, and they appear in nearly every plugin's
+#   schema setup. Taint mode ignores them because $wpdb->prefix is not a source.
+#
+# Validated on loginizer 1.6.3 (CVE-2020-27615): taint mode flags the tainted
+# UPDATE query (username/url from the request) while NOT flagging the
+# prefix-only ALTER TABLE or the time-based DELETE.
+rules:
+  - id: wp-sqli-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled data reaches a $wpdb query without $wpdb->prepare().
+      This is SQL injection. Use $wpdb->prepare() with placeholders (%s, %d, %f)
+      or a sanitizer such as esc_sql()/absint() before building the query.
+    metadata:
+      title: "Untrusted input reaches a $wpdb query (SQL injection)"
+      category: "SQL Injection"
+      cwe: "CWE-89"
+      owasp: "A03:2021 - Injection"
+      severity: high
+      confidence: high
+      references:
+        - https://developer.wordpress.org/reference/classes/wpdb/prepare/
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_SERVER
+      # REST request params (WP_REST_Request). $REQ is conventionally $request/$req;
+      # method names are WP-specific so cross-object FP risk is low. See PROJECT_STATUS §8.
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      - pattern: esc_sql(...)
+      - pattern: absint(...)
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: (float) $X
+      - pattern: $WPDB->prepare(...)
+    pattern-sinks:
+      - pattern: $WPDB->query(...)
+      - pattern: $WPDB->get_results(...)
+      - pattern: $WPDB->get_var(...)
+      - pattern: $WPDB->get_row(...)
+      - pattern: $WPDB->get_col(...)

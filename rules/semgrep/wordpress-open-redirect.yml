@@ -1,0 +1,55 @@
+# Open redirect detection, using Semgrep TAINT MODE.
+#
+# A request-controlled URL passed to wp_redirect() (or a "Location:" header) lets an
+# attacker bounce victims to a phishing/malicious site. WordPress ships the safe
+# variant wp_safe_redirect() and the validator wp_validate_redirect() — the fix is
+# to use those. We therefore sink ONLY wp_redirect()/header("Location: ...") and
+# treat wp_validate_redirect() as a sanitizer; wp_safe_redirect() is not a sink.
+rules:
+  - id: wp-open-redirect-taint
+    mode: taint
+    languages: [php]
+    severity: WARNING
+    message: >
+      Request-controlled data is used as a redirect target (wp_redirect / Location
+      header) without validation. This is an open redirect. Use wp_safe_redirect()
+      or wp_validate_redirect($url, $fallback) to restrict the destination.
+    metadata:
+      title: "Open redirect from user input"
+      category: "Open Redirect"
+      cwe: "CWE-601"
+      owasp: "A01:2021 - Broken Access Control"
+      severity: medium
+      confidence: medium
+      references:
+        - https://developer.wordpress.org/reference/functions/wp_safe_redirect/
+    pattern-sources:
+      # NB: $_SERVER is intentionally EXCLUDED. Host-header ($_SERVER['HTTP_HOST'])
+      # redirects target the current host and are a low-value/noisy signal for open
+      # redirect (measured: 2 such FPs on duplicator). Attacker-controlled redirect
+      # URLs come from the request params below.
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+    pattern-sanitizers:
+      - pattern: wp_validate_redirect(...)
+    pattern-sinks:
+      # wp_redirect() — the target URL is the first argument.
+      - patterns:
+          - pattern-either:
+              - pattern: wp_redirect($URL, ...)
+              - pattern: wp_redirect($URL)
+          - focus-metavariable: $URL
+      # A raw "Location:" response header built with request data.
+      - patterns:
+          - pattern: header($LOC, ...)
+          - metavariable-regex:
+              metavariable: $LOC
+              regex: '(?i)^["'']\s*location\s*:'

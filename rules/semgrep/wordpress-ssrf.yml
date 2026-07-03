@@ -1,0 +1,71 @@
+# SSRF detection for wp_remote_* / wp_safe_remote_*, using Semgrep TAINT MODE.
+#
+# Why taint mode instead of pattern matching:
+#   The old pattern-either rule only caught a superglobal used *directly* inside
+#   the call, e.g. wp_remote_get($_GET['url']). It missed two very common shapes:
+#     1. variable flow  — $url = $_GET['url']; ... wp_remote_get($url);
+#     2. REST-sourced   — $url = $request->get_param('url'); wp_remote_get($url);
+#   The second is the real-world case: PROJECT_STATUS §6 recorded that BOTH real
+#   SSRF CVEs (ditty CVE-2025-8085, canto CVE-2020-24063) were missed because
+#   their source is a REST param / stored option, not a superglobal. Taint mode
+#   with REST params as sources closes the REST-sourced gap (ditty-class). The
+#   stored/option-sourced case (canto) remains out of scope by design (§7).
+rules:
+  - id: wp-ssrf-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >
+      Request-controlled data reaches an HTTP request (wp_remote_*/wp_safe_remote_*)
+      as the target URL. This is Server-Side Request Forgery; an attacker can reach
+      internal services or cloud metadata endpoints. Validate the host with
+      wp_http_validate_url() and reject internal/private addresses (allowlist).
+    metadata:
+      title: "SSRF via wp_remote_* with user-controlled URL"
+      category: "SSRF"
+      cwe: "CWE-918"
+      owasp: "A10:2021 - Server-Side Request Forgery"
+      severity: high
+      confidence: medium
+      references:
+        - https://owasp.org/www-community/attacks/Server_Side_Request_Forgery
+        - https://developer.wordpress.org/reference/functions/wp_http_validate_url/
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      # REST request params (WP_REST_Request) — the ditty-class source. See §8.
+      - pattern: $REQ->get_param(...)
+      - pattern: $REQ->get_params(...)
+      - pattern: $REQ->get_json_params(...)
+      - pattern: $REQ->get_body_params(...)
+      - pattern: $REQ->get_query_params(...)
+      - pattern: $REQ->get_url_params(...)
+      - pattern: $REQ->get_body(...)
+    pattern-sanitizers:
+      # wp_http_validate_url() is the one WP helper that actually gates SSRF
+      # (rejects internal/loopback hosts). URL escapers (esc_url*) do NOT.
+      - pattern: wp_http_validate_url(...)
+    pattern-sinks:
+      # Only the first argument (the target URL) is the sink. focus-metavariable
+      # keeps taint that merely reaches the request BODY/options (e.g. sending
+      # $_REQUEST data to a HARDCODED analytics URL) from being flagged as SSRF —
+      # that is not SSRF. Verified against duplicator 1.3.24 deactivation.php:386.
+      - patterns:
+          - pattern-either:
+              - pattern: wp_remote_get($URL, ...)
+              - pattern: wp_remote_post($URL, ...)
+              - pattern: wp_remote_request($URL, ...)
+              - pattern: wp_remote_head($URL, ...)
+              - pattern: wp_safe_remote_get($URL, ...)
+              - pattern: wp_safe_remote_post($URL, ...)
+              - pattern: wp_safe_remote_request($URL, ...)
+              - pattern: wp_safe_remote_head($URL, ...)
+          - focus-metavariable: $URL
+      # cURL: the target URL set via CURLOPT_URL, or passed to curl_init().
+      - patterns:
+          - pattern-either:
+              - pattern: curl_setopt($CH, CURLOPT_URL, $URL)
+              - pattern: curl_init($URL)
+          - focus-metavariable: $URL
