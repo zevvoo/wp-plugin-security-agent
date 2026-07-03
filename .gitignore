@@ -30,3 +30,6 @@ samples/
 # macOS / local editor cruft
 .DS_Store
 .claude/settings.local.json
+
+# Generated PDF (keep locally, not in repo)
+AGENT_GUIDE.pdf
