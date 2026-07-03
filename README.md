@@ -113,16 +113,6 @@ python -m agent.cli diff <old_scan_id> <new_scan_id>
 - **무노이즈 원칙** — 모든 룰 변경을 실제 플러그인 코퍼스로 측정해, 깨끗한
   플러그인이 0건을 유지할 때만 채택합니다.
 
-### 문서
-
-| 문서 | 내용 |
-|------|------|
-| [`AGENT_GUIDE.md`](AGENT_GUIDE.md) | 전체 해설과 용어 사전 (모든 워크플로우·모듈·용어를 쉽게 설명) |
-| [`VULNERABILITY_COVERAGE.md`](VULNERABILITY_COVERAGE.md) | 한눈에 보는 탐지 클래스, 실제 CVE 매트릭스, 경계 |
-| [`DETECTION_ANALYSIS.md`](DETECTION_ANALYSIS.md) | 왜 놓치는가, 어떻게 고치는가, 한계 |
-| [`PROJECT_STATUS.md`](PROJECT_STATUS.md) | 전체 상태, 실제 CVE 검증 결과, 로드맵 |
-| [`wordpress-plugin-security-agent-design.md`](wordpress-plugin-security-agent-design.md) | 원본 설계 문서 |
-
 ### 개발
 
 ```bash
@@ -247,16 +237,6 @@ python -m agent.cli diff <old_scan_id> <new_scan_id>
   and a patch. Validated live on OpenAI gpt-4o.
 - **No-noise discipline** — every rule change is measured on a real-plugin corpus
   and kept only if clean plugins stay at 0 findings.
-
-### Documentation
-
-| Doc | What's in it |
-|-----|--------------|
-| [`AGENT_GUIDE.md`](AGENT_GUIDE.md) | Full walkthrough and glossary (every workflow, module, and term explained) |
-| [`VULNERABILITY_COVERAGE.md`](VULNERABILITY_COVERAGE.md) | At-a-glance detected classes, real-CVE matrix, boundaries |
-| [`DETECTION_ANALYSIS.md`](DETECTION_ANALYSIS.md) | Why misses happen, how to fix them, and the limitations |
-| [`PROJECT_STATUS.md`](PROJECT_STATUS.md) | Full status, real-CVE validation results, roadmap |
-| [`wordpress-plugin-security-agent-design.md`](wordpress-plugin-security-agent-design.md) | Original design doc |
 
 ### Project layout
 
